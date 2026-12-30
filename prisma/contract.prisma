@@ -1,0 +1,271 @@
+// use prisma-8
+
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum ProductCategory {
+  @@type("pg/text@1")
+  Outerwear  = "Outerwear"
+  Knitwear   = "Knitwear"
+  Trousers   = "Trousers"
+  Essentials = "Essentials"
+}
+
+enum ProductSize {
+  @@type("pg/text@1")
+  XS = "XS"
+  S  = "S"
+  M  = "M"
+  L  = "L"
+  XL = "XL"
+}
+
+enum OrderStatus {
+  @@type("pg/text@1")
+  Pending    = "Pending"
+  Paid       = "Paid"
+  Processing = "Processing"
+  Shipped    = "Shipped"
+  Delivered  = "Delivered"
+  Cancelled  = "Cancelled"
+}
+
+enum CustomerStatus {
+  @@type("pg/text@1")
+  Active    = "Active"
+  Suspended = "Suspended"
+}
+
+enum AdminStatus {
+  @@type("pg/text@1")
+  Active   = "Active"
+  Inactive = "Inactive"
+}
+
+// =============================================================================
+// VALUE OBJECTS & MIXINS
+// =============================================================================
+
+type AddressSnapshot {
+  fullName   String
+  phone      String
+  street     String
+  apt        String?
+  city       String
+  state      String?
+  postalCode String?
+  country    String
+}
+
+model mixin Timestamps {
+  createdAt DateTime @default(now())
+  updatedAt DateTime @onCreate(now()) @onUpdate(now())
+}
+
+// =============================================================================
+// STOREFRONT CUSTOMERS & ADDRESSES
+// =============================================================================
+
+model Customer {
+  id           String         @id @onCreate(uuid())
+  firstName    String
+  lastName     String
+  email        String         @unique
+  passwordHash String
+  phone        String?
+  status       CustomerStatus @default(Active)
+  +Timestamps
+
+  addresses Address[]
+  orders    Order[]
+  cartItems CartItem[]
+
+  @@index([status])
+  @@map("customers")
+}
+
+model Address {
+  id         String  @id @onCreate(uuid())
+  customerId String
+  fullName   String
+  phone      String
+  street     String
+  apt        String?
+  city       String
+  state      String?
+  postalCode String?
+  country    String
+  isDefault  Boolean @default(false)
+  +Timestamps
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("addresses")
+}
+
+// =============================================================================
+// CATALOG & INVENTORY
+// =============================================================================
+
+model Product {
+  id           String          @id @onCreate(uuid())
+  slug         String          @unique
+  name         String
+  category     ProductCategory
+  basePrice    Decimal(precision: 10, scale: 2, as: string)
+  description  String
+  fabric       String
+  shippingInfo String
+  badge        String?
+  swatchColor  String
+  isTop        Boolean         @default(false)
+  isActive     Boolean         @default(true)
+  images       String[]
+  +Timestamps
+
+  variants ProductVariant[]
+
+  @@index([category])
+  @@index([isTop, isActive])
+  @@check(expression: sql`"basePrice" >= 0`, name: "product_base_price_non_negative")
+  @@map("products")
+}
+
+model ProductVariant {
+  id        String      @id @onCreate(uuid())
+  productId String
+  sku       String      @unique
+  color     String
+  colorHex  String
+  size      ProductSize
+  stock     Int         @default(0)
+  +Timestamps
+
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@unique([productId, color, size])
+  @@index([productId])
+  @@check(expression: sql`stock >= 0`, name: "variant_stock_non_negative")
+  @@map("product_variants")
+}
+
+// =============================================================================
+// CART, PROMOTIONS & ORDERS
+// =============================================================================
+
+model CartItem {
+  id         String @id @onCreate(uuid())
+  customerId String
+  variantId  String
+  quantity   Int    @default(1)
+  +Timestamps
+
+  customer Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, variantId])
+  @@index([customerId])
+  @@check(expression: sql`quantity > 0`, name: "cart_item_quantity_positive")
+  @@map("cart_items")
+}
+
+model PromoCode {
+  id              String    @id @onCreate(uuid())
+  code            String    @unique
+  label           String
+  discountPercent Int
+  isActive        Boolean   @default(true)
+  expiresAt       DateTime?
+  +Timestamps
+
+  orders Order[]
+
+  @@check(expression: sql`"discountPercent" > 0 AND "discountPercent" <= 100`, name: "promo_discount_percent_range")
+  @@map("promo_codes")
+}
+
+model Order {
+  id               String          @id @onCreate(uuid())
+  orderNumber      String          @unique
+  customerId       String
+  promoCodeId      String?
+  status           OrderStatus     @default(Pending)
+  trackingNumber   String?
+  subtotal         Decimal(precision: 10, scale: 2, as: string)
+  discount         Decimal(precision: 10, scale: 2, as: string)
+  shippingFee      Decimal(precision: 10, scale: 2, as: string)
+  tax              Decimal(precision: 10, scale: 2, as: string)
+  total            Decimal(precision: 10, scale: 2, as: string)
+  shippingSnapshot AddressSnapshot
+  +Timestamps
+
+  customer  Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  promoCode PromoCode?  @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  items     OrderItem[]
+
+  @@index([customerId])
+  @@index([status])
+  @@check(expression: sql`total >= 0`, name: "order_total_non_negative")
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String      @id @onCreate(uuid())
+  orderId     String
+  variantId   String?
+  productName String
+  color       String
+  size        ProductSize
+  unitPrice   Decimal(precision: 10, scale: 2, as: string)
+  quantity    Int
+  imageUrl    String?
+
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@check(expression: sql`quantity > 0`, name: "order_item_quantity_positive")
+  @@map("order_items")
+}
+
+// =============================================================================
+// ADMIN RBAC & TEAM GOVERNANCE
+// =============================================================================
+
+model AdminRole {
+  id          String   @id @onCreate(uuid())
+  name        String   @unique
+  description String
+  permissions String[]
+  isSystem    Boolean  @default(false)
+  +Timestamps
+
+  members AdminUser[]
+
+  @@map("admin_roles")
+}
+
+model AdminUser {
+  id           String      @id @onCreate(uuid())
+  name         String
+  email        String      @unique
+  passwordHash String
+  roleId       String
+  status       AdminStatus @default(Active)
+  lastActiveAt DateTime?
+  +Timestamps
+
+  role AdminRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@index([roleId])
+  @@map("admin_users")
+}

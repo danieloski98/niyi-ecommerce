@@ -1,26 +1,55 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --surface-canvas: #faf9f6;
+  --surface-card: #ffffff;
+  --surface-muted: #efece6;
+  --ink-primary: #111111;
+  --ink-secondary: #6b665e;
+  --ink-subtle: #9e9990;
+  --border-subtle: #e5e2dc;
+  --status-success-bg: #eff4f1;
+  --status-success-text: #2f4f3e;
+  --status-success-border: #d3e0d8;
+  --status-warning-bg: #f7efea;
+  --status-warning-text: #8c4a32;
+  --status-warning-border: #e7d4c9;
+  --status-neutral-bg: #f3f2ee;
+  --status-neutral-text: #4b4740;
+  --status-neutral-border: #dfdcd5;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--surface-canvas);
+  --color-surface: var(--surface-card);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink-primary);
+  --color-ink-muted: var(--ink-secondary);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-border-editorial: var(--border-subtle);
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: var(--font-cormorant), Georgia, serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
