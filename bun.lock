@@ -19,6 +19,7 @@
         "zustand": "^5.1.1",
       },
       "devDependencies": {
+        "@netlify/plugin-nextjs": "^5.16.14",
         "@tailwindcss/turbopack": "4.3.3",
         "@types/node": "^20",
         "@types/pg": "^8.23.1",
@@ -174,6 +175,8 @@
     "@keyv/bigmap": ["@keyv/bigmap@1.3.1", "", { "dependencies": { "hashery": "^1.4.0", "hookified": "^1.15.0" }, "peerDependencies": { "keyv": "^5.6.0" } }, "sha512-WbzE9sdmQtKy8vrNPa9BRnwZh5UF4s1KTmSK0KUVLo3eff5BlQNNWDnFOouNpKfPKDnms9xynJjsMYjMaT/aFQ=="],
 
     "@keyv/serialize": ["@keyv/serialize@1.1.1", "", {}, "sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA=="],
+
+    "@netlify/plugin-nextjs": ["@netlify/plugin-nextjs@5.16.14", "", {}, "sha512-3qyda17OrZWr3txeKw4cS8Ph9CAoW02bjqfgXiTMW/oL8hWwdYIu7zhL3Dj/tpd68HO61R1iR2qDTu97cAbCeA=="],
 
     "@next/env": ["@next/env@16.5.3", "", {}, "sha512-nbG6LWUHzmaOmclRdHMWDlSUXqnCcYGlnDjSWCWt5YeuKNsRec3GQaBuG6mdK1lDYPnGTm6eurl7qbI4rwadwA=="],
 
