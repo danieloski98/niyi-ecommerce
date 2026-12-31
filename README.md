@@ -52,30 +52,25 @@ bun install
 bun run dev
 ```
 
-## Database (Prisma 8 + PostgreSQL)
+## Database (Prisma 7 + PostgreSQL)
 
-This project uses **Prisma 8** (`@prisma/orm-postgres`) with a PostgreSQL data contract at `prisma/contract.prisma` and runtime entry point at `prisma/db.ts`.
+This project uses **Prisma 7** (`prisma@^7.10.1`, `@prisma/client`, `@prisma/adapter-pg`) with PostgreSQL, `prisma.config.ts`, `prisma/schema.prisma`, and a singleton client at `lib/prisma.ts`.
 
 1. Copy `.env.example` to `.env` and set `DATABASE_URL` to your PostgreSQL instance.
-2. Emit contract artifacts (`prisma/contract.json` & `prisma/contract.d.ts`):
+2. Generate the Prisma Client (`generated/prisma/`):
    ```bash
-   bun run db:emit
+   bun run db:generate
    ```
-3. Initialize your database schema and contract signature:
+3. Run your initial migration (or push schema directly in dev):
    ```bash
-   bun run db:init
+   bun run db:migrate -- --name init
+   # or: bun run db:push
    ```
 4. Seed initial roles, admins, products, variants, promo code (`ATELIER10`), and sample customer/order:
    ```bash
    bun run db:seed
    ```
-5. Plan and apply migrations as you evolve `prisma/contract.prisma`:
-   ```bash
-   bun run db:emit
-   bun run db:plan -- --name <migration-slug>
-   bun run db:migrate
-   ```
-6. Inspect data visually with Prisma Studio:
+5. Inspect data visually with Prisma Studio:
    ```bash
    bun run db:studio
    ```
@@ -83,7 +78,7 @@ This project uses **Prisma 8** (`@prisma/orm-postgres`) with a PostgreSQL data c
 ## Verification Scripts
 
 ```bash
-bun run db:emit
+bun run db:generate
 bun run typecheck
 bun run lint
 bun run build

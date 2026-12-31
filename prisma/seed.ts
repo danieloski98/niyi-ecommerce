@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { randomBytes, scryptSync } from "node:crypto";
-import { db } from "./db";
+import { prisma } from "../lib/prisma";
 import { COLOR_HEX } from "../lib/constants/store";
 import { CATALOG_PRODUCTS } from "../lib/data/products";
 import { INITIAL_ADDRESSES, INITIAL_USER_PROFILE } from "../lib/data/fixtures";
@@ -19,50 +19,65 @@ async function seed() {
   // 1. Admin Roles
   const roleIdBySeedId = new Map<string, string>();
   for (const role of INITIAL_ROLES) {
-    const existing = await db.orm.public.AdminRole.where({ name: role.name }).first();
-    if (existing) {
-      roleIdBySeedId.set(role.id, existing.id);
-      continue;
-    }
-    const created = await db.orm.public.AdminRole.create({
-      name: role.name,
-      description: role.description,
-      permissions: role.permissions,
-      isSystem: role.isSystem,
+    const dbRole = await prisma.adminRole.upsert({
+      where: { name: role.name },
+      update: {
+        description: role.description,
+        permissions: role.permissions,
+        isSystem: role.isSystem,
+      },
+      create: {
+        name: role.name,
+        description: role.description,
+        permissions: role.permissions,
+        isSystem: role.isSystem,
+      },
     });
-    roleIdBySeedId.set(role.id, created.id);
+    roleIdBySeedId.set(role.id, dbRole.id);
   }
 
   // 2. Admin Users
   const defaultAdminPassword = hashPassword("AtelierAdmin2026!");
   for (const admin of INITIAL_ADMINS) {
-    const existing = await db.orm.public.AdminUser.where({
-      email: admin.email,
-    }).first();
-    if (existing) continue;
-
     const roleId = roleIdBySeedId.get(admin.roleId);
     if (!roleId) continue;
 
-    await db.orm.public.AdminUser.create({
-      name: admin.name,
-      email: admin.email,
-      passwordHash: defaultAdminPassword,
-      roleId,
-      status: admin.status,
-      lastActiveAt: admin.status === "Active" ? new Date() : null,
+    await prisma.adminUser.upsert({
+      where: { email: admin.email },
+      update: {
+        name: admin.name,
+        roleId,
+        status: admin.status,
+      },
+      create: {
+        name: admin.name,
+        email: admin.email,
+        passwordHash: defaultAdminPassword,
+        roleId,
+        status: admin.status,
+        lastActiveAt: admin.status === "Active" ? new Date() : null,
+      },
     });
   }
 
   // 3. Catalog Products & Variants
   const variantIdByKey = new Map<string, string>();
   for (const product of CATALOG_PRODUCTS) {
-    let dbProduct = await db.orm.public.Product.where({
-      slug: product.slug,
-    }).first();
-
-    if (!dbProduct) {
-      dbProduct = await db.orm.public.Product.create({
+    const dbProduct = await prisma.product.upsert({
+      where: { slug: product.slug },
+      update: {
+        name: product.name,
+        category: product.category,
+        basePrice: product.price.toFixed(2),
+        description: product.description,
+        fabric: product.fabric,
+        shippingInfo: product.shipping,
+        badge: product.badge,
+        swatchColor: COLOR_HEX[product.colors[0]] ?? "#181818",
+        isTop: product.isTop,
+        images: product.images,
+      },
+      create: {
         slug: product.slug,
         name: product.name,
         category: product.category,
@@ -75,25 +90,31 @@ async function seed() {
         isTop: product.isTop,
         isActive: true,
         images: product.images,
-      });
-    }
+      },
+    });
 
     for (const color of product.colors) {
       for (const size of product.sizes) {
         const sku = buildSku(product.id, color, size);
-        let dbVariant = await db.orm.public.ProductVariant.where({ sku }).first();
+        const stock = product.stockMap[`${color}-${size}`] ?? 0;
 
-        if (!dbVariant) {
-          const stock = product.stockMap[`${color}-${size}`] ?? 0;
-          dbVariant = await db.orm.public.ProductVariant.create({
+        const dbVariant = await prisma.productVariant.upsert({
+          where: { sku },
+          update: {
+            color,
+            colorHex: COLOR_HEX[color] ?? "#181818",
+            size,
+            stock,
+          },
+          create: {
             productId: dbProduct.id,
             sku,
             color,
             colorHex: COLOR_HEX[color] ?? "#181818",
             size,
             stock,
-          });
-        }
+          },
+        });
 
         variantIdByKey.set(`${product.slug}-${color}-${size}`, dbVariant.id);
       }
@@ -101,35 +122,46 @@ async function seed() {
   }
 
   // 4. Promo Code
-  const existingPromo = await db.orm.public.PromoCode.where({
-    code: "ATELIER10",
-  }).first();
-  if (!existingPromo) {
-    await db.orm.public.PromoCode.create({
+  await prisma.promoCode.upsert({
+    where: { code: "ATELIER10" },
+    update: {
+      label: "ATELIER10 (−10%)",
+      discountPercent: 10,
+      isActive: true,
+    },
+    create: {
       code: "ATELIER10",
       label: "ATELIER10 (−10%)",
       discountPercent: 10,
       isActive: true,
-    });
-  }
+    },
+  });
 
   // 5. Starter Customer & Addresses
-  let customer = await db.orm.public.Customer.where({
-    email: INITIAL_USER_PROFILE.email,
-  }).first();
-
-  if (!customer) {
-    customer = await db.orm.public.Customer.create({
+  const customer = await prisma.customer.upsert({
+    where: { email: INITIAL_USER_PROFILE.email },
+    update: {
+      firstName: INITIAL_USER_PROFILE.firstName,
+      lastName: INITIAL_USER_PROFILE.lastName,
+      phone: INITIAL_USER_PROFILE.phone,
+    },
+    create: {
       firstName: INITIAL_USER_PROFILE.firstName,
       lastName: INITIAL_USER_PROFILE.lastName,
       email: INITIAL_USER_PROFILE.email,
       passwordHash: hashPassword("AtelierClient2026!"),
       phone: INITIAL_USER_PROFILE.phone,
       status: "Active",
-    });
+    },
+  });
 
-    for (const addr of INITIAL_ADDRESSES) {
-      await db.orm.public.Address.create({
+  const existingAddressCount = await prisma.address.count({
+    where: { customerId: customer.id },
+  });
+
+  if (existingAddressCount === 0) {
+    await prisma.address.createMany({
+      data: INITIAL_ADDRESSES.map((addr) => ({
         customerId: customer.id,
         fullName: addr.fullName,
         phone: addr.phone,
@@ -140,63 +172,65 @@ async function seed() {
         postalCode: addr.postalCode || null,
         country: addr.country,
         isDefault: addr.isDefault,
-      });
-    }
+      })),
+    });
   }
 
   // 6. Sample Order
-  const existingOrder = await db.orm.public.Order.where({
-    orderNumber: "ORD-2026-4709",
-  }).first();
+  const existingOrder = await prisma.order.findUnique({
+    where: { orderNumber: "ORD-2026-4709" },
+  });
 
-  if (!existingOrder && customer) {
-    const order = await db.orm.public.Order.create({
-      orderNumber: "ORD-2026-4709",
-      customerId: customer.id,
-      status: "Delivered",
-      trackingNumber: "AN-DHL-881094",
-      subtotal: "339.00",
-      discount: "0.00",
-      shippingFee: "0.00",
-      tax: "17.00",
-      total: "356.00",
-      shippingSnapshot: {
-        fullName: INITIAL_ADDRESSES[0].fullName,
-        phone: INITIAL_ADDRESSES[0].phone,
-        street: INITIAL_ADDRESSES[0].street,
-        apt: INITIAL_ADDRESSES[0].apt || null,
-        city: INITIAL_ADDRESSES[0].city,
-        state: INITIAL_ADDRESSES[0].state || null,
-        postalCode: INITIAL_ADDRESSES[0].postalCode || null,
-        country: INITIAL_ADDRESSES[0].country,
-      },
-    });
-
+  if (!existingOrder) {
     const turtleneckVariantId =
       variantIdByKey.get("merino-wool-turtleneck-Oat-M") ?? null;
     const teeVariantId =
       variantIdByKey.get("heavyweight-cotton-tee-Obsidian-M") ?? null;
 
-    await db.orm.public.OrderItem.create({
-      orderId: order.id,
-      variantId: turtleneckVariantId,
-      productName: "Merino Wool Turtleneck",
-      color: "Oat",
-      size: "M",
-      unitPrice: "165.00",
-      quantity: 1,
-      imageUrl: CATALOG_PRODUCTS[1].images[0],
-    });
-
-    await db.orm.public.OrderItem.create({
-      orderId: order.id,
-      variantId: teeVariantId,
-      productName: "Heavyweight Cotton Tee",
-      color: "Obsidian",
-      size: "M",
-      unitPrice: "58.00",
-      quantity: 3,
-      imageUrl: CATALOG_PRODUCTS[4].images[0],
+    await prisma.order.create({
+      data: {
+        orderNumber: "ORD-2026-4709",
+        customerId: customer.id,
+        status: "Delivered",
+        trackingNumber: "AN-DHL-881094",
+        subtotal: "339.00",
+        discount: "0.00",
+        shippingFee: "0.00",
+        tax: "17.00",
+        total: "356.00",
+        shippingSnapshot: {
+          fullName: INITIAL_ADDRESSES[0].fullName,
+          phone: INITIAL_ADDRESSES[0].phone,
+          street: INITIAL_ADDRESSES[0].street,
+          apt: INITIAL_ADDRESSES[0].apt || null,
+          city: INITIAL_ADDRESSES[0].city,
+          state: INITIAL_ADDRESSES[0].state || null,
+          postalCode: INITIAL_ADDRESSES[0].postalCode || null,
+          country: INITIAL_ADDRESSES[0].country,
+        },
+        items: {
+          create: [
+            {
+              variantId: turtleneckVariantId,
+              productName: "Merino Wool Turtleneck",
+              color: "Oat",
+              size: "M",
+              unitPrice: "165.00",
+              quantity: 1,
+              imageUrl: CATALOG_PRODUCTS[1].images[0],
+            },
+            {
+              variantId: teeVariantId,
+              productName: "Heavyweight Cotton Tee",
+              color: "Obsidian",
+              size: "M",
+              unitPrice: "58.00",
+              quantity: 3,
+              imageUrl: CATALOG_PRODUCTS[4].images[0],
+            },
+          ],
+        },
+      },
     });
   }
 
@@ -206,5 +240,5 @@ async function seed() {
 try {
   await seed();
 } finally {
-  await db.close();
+  await prisma.$disconnect();
 }
