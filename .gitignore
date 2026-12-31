@@ -10,12 +10,18 @@
 !.yarn/releases
 !.yarn/versions
 
+.env
+.env.example
+
 # testing
 /coverage
 
 # next.js
 /.next/
 /out/
+
+# prisma generated client
+/generated/prisma
 
 # production
 /build
